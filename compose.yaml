@@ -1,0 +1,19 @@
+services:
+  gateway:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      BOTBRIDGE_API_KEY: ${BOTBRIDGE_API_KEY:?Set BOTBRIDGE_API_KEY}
+      BOTBRIDGE_WEBHOOK_URL: ${BOTBRIDGE_WEBHOOK_URL:-}
+      BOTBRIDGE_WEBHOOK_SECRET: ${BOTBRIDGE_WEBHOOK_SECRET:-}
+      BOTBRIDGE_REDIS_URL: ${BOTBRIDGE_REDIS_URL:-}
+      BOTBRIDGE_ILINK_NAME: ${BOTBRIDGE_ILINK_NAME:-}
+      WECOM_BOT_ID: ${WECOM_BOT_ID:-}
+      WECOM_SECRET: ${WECOM_SECRET:-}
+    volumes:
+      - state:/data
+volumes:
+  state:

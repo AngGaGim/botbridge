@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "botbridge"
+version = "0.1.0"
+description = "Async Python bots for Weixin iLink and WeCom, with an optional FastAPI gateway"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{name = "AngGaGim"}]
+dependencies = [
+  "openilink-sdk-python @ https://github.com/openilink/openilink-sdk-python/archive/ccb3b46337acc0aad01d83329b4f298048ae1ac3.zip#sha256=395fa483eb6ed7f760425942085c60c9a8742eb4c03359b6d9b4d79a479397a3",
+  "wecom-aibot-python-sdk==1.0.2",
+  "pydantic>=2.10,<3", "httpx>=0.28,<1", "qrcode>=8", "aiosqlite>=0.20",
+  "typer>=0.16,<1",
+]
+
+[project.urls]
+Repository = "https://github.com/AngGaGim/botbridge"
+
+[project.optional-dependencies]
+server = ["fastapi>=0.116,<1", "uvicorn>=0.32,<1", "python-multipart>=0.0.20"]
+redis = ["redis>=5,<9"]
+all = ["botbridge[server,redis]"]
+
+[project.scripts]
+botbridge = "botbridge.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=1", "ruff>=0.12"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/botbridge"]
+
+[tool.ruff.lint]
+select = ["E4","E7","E9","F","I","UP","B","ASYNC"]
