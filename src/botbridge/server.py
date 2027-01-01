@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from . import BotManager, BridgeError, Media, RedisStore, SQLiteStore
 from .adapters import ILinkAdapter, WeComAdapter
+from .console import configured_history, mount_console, register_history
 from .models import MAX_BYTES
 from .webhook import Webhook
 
@@ -59,6 +60,7 @@ def from_env():
 
 def create_app(manager: BotManager | None = None, *, api_key: str | None = None):
     manager = manager or from_env()
+    manager.history = manager.history or configured_history()
     api_key = api_key or os.getenv("BOTBRIDGE_API_KEY", "")
     if len(api_key) < 24:
         raise ValueError("Set BOTBRIDGE_API_KEY to a random secret of 24+ characters")
@@ -75,10 +77,14 @@ def create_app(manager: BotManager | None = None, *, api_key: str | None = None)
     @asynccontextmanager
     async def lifespan(app):
         try:
+            if manager.history:
+                await manager.history.open()
             await manager.start()
             yield
         finally:
             await manager.stop()
+            if manager.history:
+                await manager.history.close()
             await manager.store.close()
             uploads.clear()
 
@@ -242,5 +248,16 @@ def create_app(manager: BotManager | None = None, *, api_key: str | None = None)
         await manager.reply(message_id, content(body))
         return {"status": "submitted"}
 
+    thread_info = register_history(api, manager)
+
+    @api.post("/conversations/{thread}/messages")
+    async def send_in_thread(thread: str, body: Outgoing):
+        latest = await thread_info(thread)
+        if not latest["writable"]:
+            raise BridgeError("Reconnect the original bot account")
+        await find(latest["bot"]).send(latest["chat"], content(body))
+        return {"status": "submitted"}
+
     app.include_router(api)
+    mount_console(app)
     return app

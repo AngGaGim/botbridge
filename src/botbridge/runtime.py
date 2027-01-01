@@ -118,6 +118,14 @@ class Bot(Events):
             await self.store.put(key, record, 86400)
             if ctx.get("token"):
                 await self.store.put("last:" + identity(self.scope, message.chat.id), ctx, 86400)
+            if self.manager and self.manager.history:
+                await self.manager.history.record(
+                    self,
+                    message.chat.id,
+                    message.text,
+                    inbound=message,
+                    scope=message._context["scope"],
+                )
             await self.emit("message", message)
             await self.emit(message.type, message)
 
@@ -143,7 +151,7 @@ class Bot(Events):
                 raise BridgeError("Bot connection changed")
             try:
                 await self.adapter.send(chat, content, context or {})
-                return
+                break
             except (httpx.ConnectError, httpx.ConnectTimeout):
                 if attempt == 2:
                     raise BridgeError("Connection failed") from None
@@ -152,6 +160,13 @@ class Bot(Events):
                 raise
             except Exception:
                 raise BridgeError("Delivery unconfirmed; do not blindly resend") from None
+
+        # Archive only after provider submission. Storage never triggers a resend.
+        await self.archive_outbound(chat, content, original_scope)
+
+    async def archive_outbound(self, chat, content, scope):
+        if self.manager and self.manager.history:
+            await self.manager.history.record(self, chat, content, scope=scope)
 
     async def _supervise(self):
         delay = 1
@@ -193,6 +208,7 @@ class BotManager(Events):
         super().__init__()
         self.store = store or SQLiteStore()
         self.bots: dict[str, Bot] = {}
+        self.history = None
 
     def register(self, name: str, adapter: Adapter) -> Bot:
         if name in self.bots or any(b.adapter is adapter for b in self.bots.values()):

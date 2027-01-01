@@ -120,6 +120,9 @@ class Stream:
             await self.message._bot.adapter.stream(
                 self.message._context, self.id, self.content, True
             )
+            await self.message._bot.archive_outbound(
+                self.message.chat.id, self.content, self.message._context["scope"]
+            )
 
 
 def identity(*values: str) -> str:

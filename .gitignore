@@ -19,3 +19,6 @@ build/
 .idea/
 .DS_Store
 login.svg
+frontend/node_modules/
+frontend/.vite/
+src/botbridge/static/
