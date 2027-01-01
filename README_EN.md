@@ -4,15 +4,82 @@
 
 Build one async Python handler for Weixin iLink and WeCom intelligent bots. Run it in your application, or use the FastAPI gateway with signed outgoing webhooks.
 
-## Install
+## Local development quick start
 
-Use Python 3.11+. Install from this repository. The media-capable OpeniLink dependency is pinned to a GitHub archive and its SHA-256 digest.
+Use Python 3.11+ and [uv](https://docs.astral.sh/uv/). The Vue console also requires Node.js 22.12+ and npm. For API-only development, skip the npm commands and use [Swagger UI](http://127.0.0.1:8000/docs). The gateway starts with SQLite and no bot accounts.
+
+### 1. Install dependencies
+
+Run these commands on macOS or Linux. Skip the first two lines if you already have the repository open. The initial install downloads a pinned OpeniLink archive from GitHub.
 
 ```bash
 git clone https://github.com/AngGaGim/botbridge.git
 cd botbridge
-uv sync --locked --all-extras
-uv run botbridge echo --platform ilink
+uv sync --locked --extra server
+npm --prefix frontend ci
+```
+
+### 2. Configure the gateway
+
+Run these commands from the repository root. They preserve any existing `.env` file.
+
+```bash
+test -e .env || cp .env.example .env
+chmod 600 .env
+uv run --locked --extra server python -c 'import secrets; print(secrets.token_urlsafe(32))'
+```
+
+Paste the generated value after `BOTBRIDGE_API_KEY=` in `.env`, or keep an existing random key of at least 24 characters. Keep it out of Git, frontend files and `VITE_*` variables. Leave the channel, webhook and Redis settings blank for a local test.
+
+To see new conversations in the console, change `BOTBRIDGE_HISTORY_DAYS=0` to `BOTBRIDGE_HISTORY_DAYS=30`. This stores new messages in plaintext locally for 30 days. It does not import earlier platform history.
+
+### 3. Run both services
+
+For day-to-day development, start here. Open two terminals at the repository root. Press `Ctrl+C` in each terminal to stop its process.
+
+**Terminal A · FastAPI**
+
+```bash
+uv run --locked --extra server --env-file .env botbridge serve
+```
+
+Check that [the health endpoint](http://127.0.0.1:8000/health) returns `{"status":"ok"}`. In [Swagger UI](http://127.0.0.1:8000/docs), click **Authorize**, paste just the key and run `GET /v1/bots`. An empty gateway returns `[]`.
+
+**Terminal B · Vue**
+
+```bash
+npm --prefix frontend run dev
+```
+
+Open the [development console](http://127.0.0.1:5173/console/), click **连接网关** in the lower left and enter the same key. This replaces demo data with live data. Reconnect after refreshing the page. Vite updates the frontend as you edit and proxies API calls to `127.0.0.1:8000`.
+
+### 4. Connect a test bot (optional)
+
+Select **机器人管理 → 添加机器人**, enter a name such as `my_bot` and choose a channel. Use a test account with only one listener.
+
+- **iLink** — Click **注册机器人**, then **扫码登录** and confirm the QR login in Weixin.
+- **WeCom** — Enter the Bot ID and Secret for a WebSocket-enabled bot, click **注册机器人**, then **启动**.
+
+Send the bot a test message. With history enabled, open **会话记录** to verify receipt and try a reply. For automatic replies, see the [SDK example](#sdk-quick-start).
+
+### Reloading and troubleshooting
+
+For Python auto-reload, stop terminal A's server and run the following command instead. Each reload restarts the gateway. Re-register manually added bots after any restart, or [configure them at startup](#operational-limits).
+
+```bash
+uv run --locked --extra server --env-file .env uvicorn botbridge.server:create_app --factory --reload --reload-dir src
+```
+
+- **Missing key or 401** — Include `--env-file .env`. Exported variables take precedence. Run `unset BOTBRIDGE_API_KEY` to clear a stale shell value. Restart manually after editing `.env` and reconnect.
+- **Connection failure** — Check [FastAPI](http://127.0.0.1:8000/health), then [the Vite proxy](http://127.0.0.1:5173/health). Use the port printed by Vite if 5173 is taken.
+- **404 on port 8000 at /console/** — Use the Vite URL for development or [build the console](#web-console) before starting FastAPI.
+
+## SDK quick start
+
+To try automatic replies from the repository root, stop any gateway listening on the same account first.
+
+```bash
+uv run --locked botbridge echo --platform ilink
 ```
 
 Scan the terminal QR code to start. Alternatively, export `WECOM_BOT_ID` and `WECOM_SECRET` for a WebSocket-enabled bot and run `uv run botbridge echo --platform wecom`. Use a test account. The examples respond to real incoming messages when connected.
@@ -40,11 +107,19 @@ Use `WeComAdapter(bot_id, secret)` for WeCom. Register multiple named adapters w
 
 For an existing event loop, use `await manager.start()`, observe `on_connected()` before sending, then call `await manager.stop()` and `await manager.store.close()` at shutdown.
 
+## Web console
+
+Build with Node 22.12+ using `npm --prefix frontend ci` and `npm --prefix frontend run build` from the repository root before starting or packaging the gateway. Docker builds it automatically. Open [the console](http://127.0.0.1:8000/console/) and select **连接网关** to leave the local demo and enter your gateway key. The key is kept in page memory. Use a trusted HTTPS origin or loopback only.
+
+Transcript storage is off by default. Set `BOTBRIDGE_HISTORY_DAYS=30` before starting the gateway to retain new messages for 30 days. This does not backfill older platform messages. Plaintext transcripts and attachment metadata are kept in SQLite next to the state database, or at `BOTBRIDGE_HISTORY_DB`. Disabling history does not erase existing files. Protect the directory and backups. Cached attachments and download references expire after at most 24 hours or on restart. The key permits reading all conversations and sending real messages.
+
 ## REST gateway
+
+If the gateway is already running, skip the startup commands below. To run it with a temporary key in the process environment, use the following commands.
 
 ```bash
 export BOTBRIDGE_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-uv run botbridge serve
+uv run --locked --extra server botbridge serve
 ```
 
 Or run `docker compose up -d --build` with the same variable. Visit [Swagger UI](http://127.0.0.1:8000/docs). Supply the key through the Authorize dialog. All `/v1` routes require Bearer authentication.

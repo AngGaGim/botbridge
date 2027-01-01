@@ -6,3 +6,10 @@
 !src/**
 **/__pycache__
 **/*.pyc
+
+!frontend/
+!frontend/**
+frontend/node_modules
+src/botbridge/static
+**/.DS_Store
+**/.env*
